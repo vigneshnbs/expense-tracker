@@ -37,6 +37,13 @@ public class TransactionService {
     }
 
     /**
+     * Get 10 most recent transactions ordered by date descending
+     */
+    public List<Transaction> getRecentTransactions() {
+        return transactionRepository.findTop10ByOrderByTransactionDateDescIdDesc();
+    }
+
+    /**
      * Get transaction by ID
      */
     public Transaction getTransactionById(Long id) {

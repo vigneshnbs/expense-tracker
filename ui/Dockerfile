@@ -6,9 +6,14 @@ RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
 
 WORKDIR /app
 
-COPY . .
+# Copy package files first
+COPY package.json pnpm-lock.yaml ./
 
-RUN pnpm install
+# Install dependencies
+RUN pnpm install --frozen-lockfile
+
+# Copy the rest of the application
+COPY . .
 
 EXPOSE 5173
 

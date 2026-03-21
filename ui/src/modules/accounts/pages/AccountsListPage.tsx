@@ -37,8 +37,10 @@ export const AccountsListPage = () => {
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       addSuccessToast('Account deleted successfully');
     },
-    onError: () => {
-      addErrorToast('Failed to delete account');
+    onError: (error: any) => {
+      const errorMessage =
+        error.response?.data?.message || 'Failed to delete account';
+      addErrorToast(errorMessage);
     },
   });
 

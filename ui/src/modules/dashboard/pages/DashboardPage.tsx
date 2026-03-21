@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Box,
+  Button,
   Card,
   CardContent,
-  Grid,
+  Grid2,
   Typography,
   CircularProgress,
 } from '@mui/material';
+import { Add } from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
 import { accountsApi, budgetApi, transactionsApi } from 'src/api';
 import { formatCurrency } from 'src/utils';
 import { BudgetComparisonList } from '../components/BudgetComparisonList';
@@ -14,6 +17,8 @@ import { MonthlySpendingChart } from '../components/MonthlySpendingChart';
 import { RecentTransactions } from '../components/RecentTransactions';
 
 export const DashboardPage = () => {
+  const navigate = useNavigate();
+
   const { data: totalBalance, isLoading: isLoadingBalance } = useQuery({
     queryKey: ['totalBalance'],
     queryFn: accountsApi.getTotalBalance,
@@ -37,7 +42,7 @@ export const DashboardPage = () => {
   const { data: recentTransactions, isLoading: isLoadingTransactions } =
     useQuery({
       queryKey: ['recentTransactions'],
-      queryFn: transactionsApi.getAll,
+      queryFn: transactionsApi.getRecent,
     });
 
   const isLoading =
@@ -60,12 +65,19 @@ export const DashboardPage = () => {
 
   return (
     <Box>
-      <Typography variant="h4" gutterBottom>
-        Dashboard
-      </Typography>
+      <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
+        <Typography variant="h4">Dashboard</Typography>
+        <Button
+          variant="contained"
+          startIcon={<Add />}
+          onClick={() => navigate('/transactions/new')}
+        >
+          Create Transaction
+        </Button>
+      </Box>
 
-      <Grid container spacing={3} mb={4}>
-        <Grid item xs={12} md={4}>
+      <Grid2 container spacing={3} mb={4}>
+        <Grid2 size={{ xs: 12, md: 4 }}>
           <Card>
             <CardContent>
               <Typography color="textSecondary" gutterBottom>
@@ -76,9 +88,9 @@ export const DashboardPage = () => {
               </Typography>
             </CardContent>
           </Card>
-        </Grid>
+        </Grid2>
 
-        <Grid item xs={12} md={4}>
+        <Grid2 size={{ xs: 12, md: 4 }}>
           <Card>
             <CardContent>
               <Typography color="textSecondary" gutterBottom>
@@ -89,9 +101,9 @@ export const DashboardPage = () => {
               </Typography>
             </CardContent>
           </Card>
-        </Grid>
+        </Grid2>
 
-        <Grid item xs={12} md={4}>
+        <Grid2 size={{ xs: 12, md: 4 }}>
           <Card>
             <CardContent>
               <Typography color="textSecondary" gutterBottom>
@@ -100,11 +112,11 @@ export const DashboardPage = () => {
               <Typography variant="h5">{formatCurrency(totalSpent)}</Typography>
             </CardContent>
           </Card>
-        </Grid>
-      </Grid>
+        </Grid2>
+      </Grid2>
 
-      <Grid container spacing={3}>
-        <Grid item xs={12} md={6}>
+      <Grid2 container spacing={3}>
+        <Grid2 size={{ xs: 12, md: 6 }}>
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>
@@ -113,9 +125,9 @@ export const DashboardPage = () => {
               <BudgetComparisonList comparisons={budgetComparison || []} />
             </CardContent>
           </Card>
-        </Grid>
+        </Grid2>
 
-        <Grid item xs={12} md={6}>
+        <Grid2 size={{ xs: 12, md: 6 }}>
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>
@@ -124,21 +136,19 @@ export const DashboardPage = () => {
               <MonthlySpendingChart spending={monthlySpending || []} />
             </CardContent>
           </Card>
-        </Grid>
+        </Grid2>
 
-        <Grid item xs={12}>
+        <Grid2 size={{ xs: 12 }}>
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>
                 Recent Transactions
               </Typography>
-              <RecentTransactions
-                transactions={recentTransactions?.slice(0, 10) || []}
-              />
+              <RecentTransactions transactions={recentTransactions || []} />
             </CardContent>
           </Card>
-        </Grid>
-      </Grid>
+        </Grid2>
+      </Grid2>
     </Box>
   );
 };

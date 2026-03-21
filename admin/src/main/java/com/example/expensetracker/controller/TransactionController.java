@@ -34,6 +34,15 @@ public class TransactionController {
     }
 
     /**
+     * GET /api/transactions/recent - Get 10 most recent transactions
+     */
+    @GetMapping("/recent")
+    public ResponseEntity<List<Transaction>> getRecentTransactions() {
+        List<Transaction> transactions = transactionService.getRecentTransactions();
+        return ResponseEntity.ok(transactions);
+    }
+
+    /**
      * GET /api/transactions/{id} - Get transaction by ID
      */
     @GetMapping("/{id}")

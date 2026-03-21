@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -11,11 +12,12 @@ import {
   RadioGroup,
   Select,
   TextField,
+  Typography,
 } from '@mui/material';
 import { Transaction, CreateTransactionRequest } from 'src/types/models';
 import { TransactionType, CategoryType } from 'src/types/enums';
 import { accountsApi, categoriesApi } from 'src/api';
-import { getTodayISO } from 'src/utils';
+import { getTodayISO, formatCurrency } from 'src/utils';
 
 interface TransactionFormProps {
   transaction?: Transaction;
@@ -48,11 +50,15 @@ export const TransactionForm = ({
   });
 
   const selectedType = watch('transactionType');
+  const selectedAccountId = watch('accountId');
+  const dateInputRef = useRef<HTMLInputElement>(null);
 
   const { data: accounts } = useQuery({
     queryKey: ['accounts', 'active'],
     queryFn: accountsApi.getActive,
   });
+
+  const selectedAccount = accounts?.find((a) => a.id === selectedAccountId);
 
   const { data: categories } = useQuery({
     queryKey: [
@@ -68,18 +74,7 @@ export const TransactionForm = ({
           ? CategoryType.EXPENSE
           : CategoryType.INCOME,
       ),
-    enabled: selectedType !== TransactionType.TRANSFER,
   });
-
-  // For transfers, show all categories
-  const { data: allCategories } = useQuery({
-    queryKey: ['categories'],
-    queryFn: categoriesApi.getAll,
-    enabled: selectedType === TransactionType.TRANSFER,
-  });
-
-  const categoryOptions =
-    selectedType === TransactionType.TRANSFER ? allCategories : categories;
 
   return (
     <Box component="form" onSubmit={handleSubmit(onSubmit)}>
@@ -99,11 +94,6 @@ export const TransactionForm = ({
                 value={TransactionType.INCOME}
                 control={<Radio />}
                 label="Income"
-              />
-              <FormControlLabel
-                value={TransactionType.TRANSFER}
-                control={<Radio />}
-                label="Transfer"
               />
             </RadioGroup>
           </FormControl>
@@ -131,6 +121,12 @@ export const TransactionForm = ({
         )}
       />
 
+      {selectedAccount && (
+        <Typography variant="body2" color="text.secondary" mb={1}>
+          Current Balance: {formatCurrency(selectedAccount.currentBalance)}
+        </Typography>
+      )}
+
       <Controller
         name="categoryId"
         control={control}
@@ -142,7 +138,7 @@ export const TransactionForm = ({
               <MenuItem value={0} disabled>
                 Select a category
               </MenuItem>
-              {categoryOptions?.map((category) => (
+              {categories?.map((category) => (
                 <MenuItem key={category.id} value={category.id}>
                   {category.name}
                 </MenuItem>
@@ -188,6 +184,8 @@ export const TransactionForm = ({
             error={!!errors.transactionDate}
             helperText={errors.transactionDate?.message}
             InputLabelProps={{ shrink: true }}
+            inputRef={dateInputRef}
+            onClick={() => dateInputRef.current?.showPicker()}
           />
         )}
       />

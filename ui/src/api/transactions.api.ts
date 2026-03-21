@@ -9,6 +9,8 @@ import { apiClient } from './client';
 export const transactionsApi = {
   getAll: () => apiClient.get<Transaction[]>('/transactions'),
 
+  getRecent: () => apiClient.get<Transaction[]>('/transactions/recent'),
+
   getById: (id: number) => apiClient.get<Transaction>(`/transactions/${id}`),
 
   getByAccount: (accountId: number) =>

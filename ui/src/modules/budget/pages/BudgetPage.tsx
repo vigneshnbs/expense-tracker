@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Box,
@@ -12,24 +12,78 @@ import {
   DialogTitle,
   IconButton,
   LinearProgress,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material';
 import { Edit } from '@mui/icons-material';
 import { budgetApi, categoriesApi } from 'src/api';
 import { CategoryType } from 'src/types/enums';
-import { formatCurrency } from 'src/utils';
+import { formatCurrency, formatDate } from 'src/utils';
+import { toISODate } from 'src/utils/date';
 import useToast from 'src/hooks/useToast';
+
+type ViewMode = 'monthly' | 'yearly';
+
+const getCurrentMonth = (): string => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+};
+
+const getOneYearAgoISO = (): string => {
+  const now = new Date();
+  return toISODate(
+    new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()),
+  );
+};
+
+const addOneYear = (dateStr: string): string => {
+  const date = new Date(dateStr);
+  const result = new Date(
+    date.getFullYear() + 1,
+    date.getMonth(),
+    date.getDate(),
+  );
+  // Subtract 1 day so range is exactly 1 year (e.g. Feb 1 2025 -> Jan 31 2026)
+  result.setDate(result.getDate() - 1);
+  return toISODate(result);
+};
+
+const getMonthStartEnd = (
+  monthStr: string,
+): { startDate: string; endDate: string } => {
+  const [year, month] = monthStr.split('-').map(Number);
+  const startDate = toISODate(new Date(year, month - 1, 1));
+  const endDate = toISODate(new Date(year, month, 0)); // last day of month
+  return { startDate, endDate };
+};
+
+const formatMonthLabel = (monthStr: string): string => {
+  const [year, month] = monthStr.split('-').map(Number);
+  const date = new Date(year, month - 1, 1);
+  return new Intl.DateTimeFormat('en-IN', {
+    year: 'numeric',
+    month: 'long',
+  }).format(date);
+};
 
 export const BudgetPage = () => {
   const queryClient = useQueryClient();
   const { addSuccessToast, addErrorToast } = useToast();
+
+  const [viewMode, setViewMode] = useState<ViewMode>('monthly');
+  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonth());
+  const [selectedStartDate, setSelectedStartDate] =
+    useState<string>(getOneYearAgoISO());
 
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
@@ -37,9 +91,19 @@ export const BudgetPage = () => {
   );
   const [budgetAmount, setBudgetAmount] = useState<string>('');
 
+  const { startDate, endDate } = useMemo(() => {
+    if (viewMode === 'monthly') {
+      return getMonthStartEnd(selectedMonth);
+    }
+    return {
+      startDate: selectedStartDate,
+      endDate: addOneYear(selectedStartDate),
+    };
+  }, [viewMode, selectedMonth, selectedStartDate]);
+
   const { data: budgetComparison, isLoading: isLoadingComparison } = useQuery({
-    queryKey: ['budgetComparison'],
-    queryFn: budgetApi.getComparison,
+    queryKey: ['budgetComparison', startDate, endDate],
+    queryFn: () => budgetApi.getComparisonByDateRange(startDate, endDate),
   });
 
   const { data: totalBudget, isLoading: isLoadingTotal } = useQuery({
@@ -72,9 +136,29 @@ export const BudgetPage = () => {
     },
   });
 
+  const isYearly = viewMode === 'yearly';
+  const budgetMultiplier = isYearly ? 12 : 1;
+
+  const displayData = useMemo(() => {
+    return budgetComparison?.map((item) => {
+      const adjustedBudget = item.budgetedAmount * budgetMultiplier;
+      const adjustedRemaining = adjustedBudget - item.actualSpent;
+      const adjustedPercentage =
+        adjustedBudget > 0 ? (item.actualSpent / adjustedBudget) * 100 : 0;
+      return {
+        ...item,
+        budgetedAmount: adjustedBudget,
+        remaining: adjustedRemaining,
+        percentageUsed: adjustedPercentage,
+      };
+    });
+  }, [budgetComparison, budgetMultiplier]);
+
   const handleEdit = (categoryId: number, currentAmount: number) => {
     setSelectedCategoryId(categoryId);
-    setBudgetAmount(currentAmount.toString());
+    // Always show the monthly budget amount in the edit dialog
+    const monthlyAmount = isYearly ? currentAmount / 12 : currentAmount;
+    setBudgetAmount(monthlyAmount.toString());
     setEditDialogOpen(true);
   };
 
@@ -95,14 +179,58 @@ export const BudgetPage = () => {
     );
   }
 
+  const displayTotalBudget = (totalBudget || 0) * budgetMultiplier;
   const totalActual =
-    budgetComparison?.reduce((sum, item) => sum + item.actualSpent, 0) || 0;
+    displayData?.reduce((sum, item) => sum + item.actualSpent, 0) || 0;
+
+  const sectionHeader =
+    viewMode === 'monthly'
+      ? `Budget vs Actual (${formatMonthLabel(selectedMonth)})`
+      : `Budget vs Actual (${formatDate(startDate)} - ${formatDate(endDate)})`;
 
   return (
     <Box>
       <Typography variant="h4" mb={3}>
         Budget Management
       </Typography>
+
+      {/* Monthly / Yearly Tabs */}
+      <Box display="flex" alignItems="center" gap={3} mb={3}>
+        <Tabs
+          value={viewMode}
+          onChange={(_, newValue: ViewMode) => setViewMode(newValue)}
+        >
+          <Tab label="Monthly" value="monthly" />
+          <Tab label="Yearly" value="yearly" />
+        </Tabs>
+
+        {viewMode === 'monthly' && (
+          <TextField
+            type="month"
+            size="small"
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            sx={{ width: 200 }}
+          />
+        )}
+
+        {viewMode === 'yearly' && (
+          <Box display="flex" alignItems="center" gap={2}>
+            <TextField
+              type="date"
+              size="small"
+              label="Start Date"
+              value={selectedStartDate}
+              onChange={(e) => setSelectedStartDate(e.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ width: 200 }}
+            />
+            <Typography variant="body2" color="textSecondary">
+              to {formatDate(addOneYear(selectedStartDate))}
+            </Typography>
+          </Box>
+        )}
+      </Box>
 
       {/* Summary Cards */}
       <Box display="flex" gap={3} mb={4}>
@@ -112,7 +240,7 @@ export const BudgetPage = () => {
               Total Budget
             </Typography>
             <Typography variant="h5">
-              {formatCurrency(totalBudget || 0)}
+              {formatCurrency(displayTotalBudget)}
             </Typography>
           </CardContent>
         </Card>
@@ -134,10 +262,10 @@ export const BudgetPage = () => {
             <Typography
               variant="h5"
               color={
-                totalBudget && totalActual > totalBudget ? 'error' : 'success'
+                totalActual > displayTotalBudget ? 'error' : 'success'
               }
             >
-              {formatCurrency((totalBudget || 0) - totalActual)}
+              {formatCurrency(displayTotalBudget - totalActual)}
             </Typography>
           </CardContent>
         </Card>
@@ -147,7 +275,7 @@ export const BudgetPage = () => {
       <Card>
         <CardContent>
           <Typography variant="h6" gutterBottom>
-            Budget vs Actual (Current Month)
+            {sectionHeader}
           </Typography>
 
           <TableContainer>
@@ -163,7 +291,7 @@ export const BudgetPage = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {budgetComparison?.map((item) => {
+                {displayData?.map((item) => {
                   const isOverBudget = item.percentageUsed > 100;
                   const progressColor = isOverBudget
                     ? 'error'
@@ -222,7 +350,7 @@ export const BudgetPage = () => {
                 {expenseCategories
                   ?.filter(
                     (cat) =>
-                      !budgetComparison?.some((b) => b.categoryId === cat.id),
+                      !displayData?.some((b) => b.categoryId === cat.id),
                   )
                   .map((cat) => (
                     <TableRow key={cat.id}>
@@ -247,7 +375,7 @@ export const BudgetPage = () => {
             </Table>
           </TableContainer>
 
-          {budgetComparison?.length === 0 && (
+          {displayData?.length === 0 && (
             <Box textAlign="center" py={4}>
               <Typography color="textSecondary">
                 No budget allocations found
@@ -259,7 +387,7 @@ export const BudgetPage = () => {
 
       {/* Edit Dialog */}
       <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)}>
-        <DialogTitle>Update Budget Allocation</DialogTitle>
+        <DialogTitle>Update Budget Allocation (Monthly)</DialogTitle>
         <DialogContent>
           <TextField
             autoFocus

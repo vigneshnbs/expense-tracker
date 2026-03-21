@@ -128,8 +128,8 @@ public class BudgetAllocationService {
         for (BudgetAllocation allocation : budgetAllocations) {
             Category category = categoryService.getCategoryById(allocation.getCategoryId());
 
-            // Calculate actual spending for this category
-            BigDecimal actualSpent = transactionRepository.sumAmountByCategoryIdAndDateRange(
+            // Calculate actual spending for this category (expenses + transfers counted once)
+            BigDecimal actualSpent = transactionRepository.sumExpenseAmountByCategoryIdAndDateRange(
                 allocation.getCategoryId(), startDate, endDate
             );
 

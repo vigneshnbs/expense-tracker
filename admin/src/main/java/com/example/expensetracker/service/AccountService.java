@@ -1,8 +1,11 @@
 package com.example.expensetracker.service;
 
 import com.example.expensetracker.enums.AccountType;
+import com.example.expensetracker.exception.DataIntegrityException;
+import com.example.expensetracker.exception.ResourceNotFoundException;
 import com.example.expensetracker.model.Account;
 import com.example.expensetracker.repository.AccountRepository;
+import com.example.expensetracker.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +21,7 @@ import java.util.List;
 public class AccountService {
 
     private final AccountRepository accountRepository;
+    private final TransactionRepository transactionRepository;
 
     /**
      * Get all accounts
@@ -38,7 +42,7 @@ public class AccountService {
      */
     public Account getAccountById(Long id) {
         return accountRepository.findById(id)
-            .orElseThrow(() -> new RuntimeException("Account not found with id: " + id));
+            .orElseThrow(() -> new ResourceNotFoundException("Account not found with id: " + id));
     }
 
     /**
@@ -103,8 +107,18 @@ public class AccountService {
     @Transactional
     public void deleteAccount(Long id) {
         if (!accountRepository.existsById(id)) {
-            throw new RuntimeException("Account not found with id: " + id);
+            throw new ResourceNotFoundException("Account not found with id: " + id);
         }
+
+        // Check if account has related transactions
+        List<com.example.expensetracker.model.Transaction> transactions = transactionRepository.findByAccountId(id);
+        if (!transactions.isEmpty()) {
+            throw new DataIntegrityException(
+                "Cannot delete account. It has " + transactions.size() +
+                " associated transaction(s). Please delete or reassign the transactions first."
+            );
+        }
+
         accountRepository.deleteById(id);
     }
 

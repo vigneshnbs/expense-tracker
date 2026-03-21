@@ -57,12 +57,33 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     List<Transaction> findByTransferReferenceId(String transferReferenceId);
 
     /**
+     * Find 10 most recent transactions ordered by date descending, then by ID descending
+     */
+    List<Transaction> findTop10ByOrderByTransactionDateDescIdDesc();
+
+    /**
      * Calculate total amount by category and date range
      */
     @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
            "WHERE t.categoryId = :categoryId " +
            "AND t.transactionDate BETWEEN :startDate AND :endDate")
     BigDecimal sumAmountByCategoryIdAndDateRange(
+        @Param("categoryId") Long categoryId,
+        @Param("startDate") LocalDate startDate,
+        @Param("endDate") LocalDate endDate
+    );
+
+    /**
+     * Calculate total expense amount by category and date range (includes expenses and transfers counted once)
+     * For transfers, only count one side of each transfer pair using the minimum ID
+     */
+    @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
+           "WHERE t.categoryId = :categoryId " +
+           "AND t.transactionDate BETWEEN :startDate AND :endDate " +
+           "AND (t.transactionType = 'EXPENSE' OR " +
+           "     (t.transactionType = 'TRANSFER' AND t.id = " +
+           "      (SELECT MIN(t2.id) FROM Transaction t2 WHERE t2.transferReferenceId = t.transferReferenceId)))")
+    BigDecimal sumExpenseAmountByCategoryIdAndDateRange(
         @Param("categoryId") Long categoryId,
         @Param("startDate") LocalDate startDate,
         @Param("endDate") LocalDate endDate
