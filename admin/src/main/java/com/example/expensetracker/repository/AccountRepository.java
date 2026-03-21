@@ -2,29 +2,25 @@ package com.example.expensetracker.repository;
 
 import com.example.expensetracker.enums.AccountType;
 import com.example.expensetracker.model.Account;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
-/**
- * Repository interface for Account entity
- */
-@Repository
-public interface AccountRepository extends JpaRepository<Account, Long> {
+public interface AccountRepository {
 
-    /**
-     * Find all active accounts
-     */
+    List<Account> findAll();
+
+    Optional<Account> findById(Long id);
+
+    Account save(Account account);
+
+    void deleteById(Long id);
+
+    boolean existsById(Long id);
+
     List<Account> findByIsActiveTrue();
 
-    /**
-     * Find accounts by type
-     */
     List<Account> findByAccountType(AccountType accountType);
 
-    /**
-     * Find active accounts by type
-     */
     List<Account> findByAccountTypeAndIsActiveTrue(AccountType accountType);
 }
