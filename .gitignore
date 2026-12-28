@@ -10,6 +10,7 @@
 admin/target/
 admin/*.jar
 admin/.mvn/wrapper/maven-wrapper.jar
+admin/env.sh
 
 # Frontend (ui/)
 ui/node_modules/
@@ -21,6 +22,9 @@ ui/*.tsbuildinfo
 .env
 .env.*
 *.local
+
+# Google Service Account credentials
+admin/src/main/resources/credentials.json
 
 # Logs
 *.log
