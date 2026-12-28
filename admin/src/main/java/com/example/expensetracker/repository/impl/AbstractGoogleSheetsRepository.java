@@ -1,8 +1,6 @@
 package com.example.expensetracker.repository.impl;
 
 import com.google.api.services.sheets.v4.Sheets;
-import com.google.api.services.sheets.v4.model.AppendValuesResponse;
-import com.google.api.services.sheets.v4.model.UpdateValuesResponse;
 import com.google.api.services.sheets.v4.model.ValueRange;
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,51 +10,77 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 public abstract class AbstractGoogleSheetsRepository<T> {
 
+    private static final String COUNTERS_SHEET = "Counters";
+
     protected final Sheets sheetsService;
     protected final String spreadsheetId;
     protected final String sheetName;
-    private final AtomicLong idCounter;
 
     protected AbstractGoogleSheetsRepository(Sheets sheetsService, String spreadsheetId, String sheetName) {
         this.sheetsService = sheetsService;
         this.spreadsheetId = spreadsheetId;
         this.sheetName = sheetName;
-        this.idCounter = new AtomicLong(0);
-        initializeIdCounter();
-    }
-
-    private void initializeIdCounter() {
-        try {
-            List<List<Object>> rows = getAllRows();
-            long maxId = 0;
-            for (List<Object> row : rows) {
-                if (!row.isEmpty()) {
-                    try {
-                        long id = Long.parseLong(row.get(0).toString());
-                        if (id > maxId) maxId = id;
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
-            }
-            idCounter.set(maxId);
-            log.info("Initialized {} ID counter to {}", sheetName, maxId);
-        } catch (Exception e) {
-            log.warn("Could not initialize ID counter for {}: {}", sheetName, e.getMessage());
-            idCounter.set(0);
-        }
     }
 
     protected long generateId() {
-        return idCounter.incrementAndGet();
+        try {
+            long currentId = getLastIdFromCounters();
+            long newId = currentId + 1;
+            updateLastIdInCounters(newId);
+            return newId;
+        } catch (Exception e) {
+            log.error("Failed to generate ID from Counters sheet for {}", sheetName, e);
+            throw new RuntimeException("Failed to generate ID for " + sheetName, e);
+        }
+    }
+
+    private long getLastIdFromCounters() throws IOException {
+        String range = COUNTERS_SHEET + "!A2:B";
+        ValueRange response = sheetsService.spreadsheets().values()
+                .get(spreadsheetId, range)
+                .execute();
+        List<List<Object>> rows = response.getValues();
+        if (rows != null) {
+            for (List<Object> row : rows) {
+                if (row.size() >= 2 && sheetName.equals(row.get(0).toString())) {
+                    return Long.parseLong(row.get(1).toString());
+                }
+            }
+        }
+        throw new RuntimeException("No counter row found for sheet: " + sheetName);
+    }
+
+    private void updateLastIdInCounters(long newId) throws IOException {
+        String range = COUNTERS_SHEET + "!A2:B";
+        ValueRange response = sheetsService.spreadsheets().values()
+                .get(spreadsheetId, range)
+                .execute();
+        List<List<Object>> rows = response.getValues();
+        if (rows != null) {
+            for (int i = 0; i < rows.size(); i++) {
+                List<Object> row = rows.get(i);
+                if (row.size() >= 2 && sheetName.equals(row.get(0).toString())) {
+                    int sheetRow = i + 2; // 1 for header + 1 for 0-based index
+                    String updateRange = COUNTERS_SHEET + "!B" + sheetRow;
+                    ValueRange body = new ValueRange().setValues(
+                            Collections.singletonList(Collections.singletonList((Object) String.valueOf(newId)))
+                    );
+                    sheetsService.spreadsheets().values()
+                            .update(spreadsheetId, updateRange, body)
+                            .setValueInputOption("USER_ENTERED")
+                            .execute();
+                    return;
+                }
+            }
+        }
+        throw new RuntimeException("No counter row found for sheet: " + sheetName);
     }
 
     protected List<List<Object>> getAllRows() throws IOException {
